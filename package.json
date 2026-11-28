@@ -1,0 +1,29 @@
+{
+  "name": "tablon-ulima-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "db:create": "sequelize-cli db:create --options-path .sequelizerc.cjs",
+    "db:migrate": "sequelize-cli db:migrate --options-path .sequelizerc.cjs",
+    "db:seed": "sequelize-cli db:seed:all --options-path .sequelizerc.cjs",
+    "db:setup": "npm run db:migrate && npm run db:seed"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "pg": "^8.23.1",
+    "pg-hstore": "^2.3.4",
+    "sequelize": "^6.37.8"
+  },
+  "devDependencies": {
+    "sequelize-cli": "^6.6.5"
+  },
+  "engines": {
+    "node": "24.x"
+  }
+}

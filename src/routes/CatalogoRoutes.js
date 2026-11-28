@@ -1,0 +1,10 @@
+import { Router } from 'express';
+import * as c from '../controllers/CatalogoController.js';
+import { sesion, usuario } from '../middlewares/auth.js';
+const router = Router();
+router.get('/catalogos', c.opciones);
+router.get('/inicio', c.inicio);
+router.get('/favoritos', sesion, usuario, c.favoritos);
+router.put('/favoritos/:id', sesion, usuario, c.guardarFavorito);
+router.delete('/favoritos/:id', sesion, usuario, c.quitarFavorito);
+export default router;

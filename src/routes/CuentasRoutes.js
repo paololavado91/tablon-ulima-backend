@@ -1,0 +1,14 @@
+import { Router } from 'express';
+import * as c from '../controllers/CuentasController.js';
+import { sesion } from '../middlewares/auth.js';
+const router = Router();
+router.post('/auth/registro', c.registrar);
+router.post('/auth/login', c.ingresar);
+router.post('/auth/recuperaciones', c.solicitarRecuperacion);
+router.get('/auth/recuperaciones', c.verificarRecuperacion);
+router.patch('/auth/recuperaciones', c.restablecer);
+router.get('/usuarios/perfil', sesion, c.perfil);
+router.patch('/usuarios/perfil', sesion, c.actualizar);
+router.patch('/usuarios/contrasena', sesion, c.cambiarClave);
+router.get('/usuarios/:id/perfil', c.publico);
+export default router;

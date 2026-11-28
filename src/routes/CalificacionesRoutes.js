@@ -1,0 +1,12 @@
+import { Router } from 'express';
+import * as c from '../controllers/CalificacionesController.js';
+import { sesion, usuario } from '../middlewares/auth.js';
+const router = Router();
+router.get('/usuarios/:id/reputacion', c.reputacion);
+router.get('/usuarios/:id/calificaciones', c.recibidas);
+router.get('/calificaciones', sesion, usuario, c.propias);
+router.get('/acuerdos-calificables', sesion, usuario, c.acuerdos);
+router.post('/acuerdos/:id/calificaciones', sesion, usuario, c.crear);
+router.patch('/calificaciones/:id', sesion, usuario, c.editar);
+router.delete('/calificaciones/:id', sesion, usuario, c.eliminar);
+export default router;

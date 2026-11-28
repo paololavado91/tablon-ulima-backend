@@ -1,0 +1,17 @@
+import { Router } from 'express';
+import * as c from '../controllers/PublicacionesController.js';
+import { sesion, usuario, sesionOpcional } from '../middlewares/auth.js';
+const router = Router();
+router.get('/listings', sesionOpcional, c.listar);
+router.get('/listings/mios', sesion, usuario, c.propias);
+router.post('/listings', sesion, usuario, c.crear);
+router.get('/listings/:id', sesionOpcional, c.detalle);
+router.patch('/listings/:id', sesion, usuario, c.editar);
+router.patch('/listings/:id/estado', sesion, usuario, c.estado);
+router.delete('/listings/:id', sesion, usuario, c.eliminar);
+router.post('/listings/:id/duplicados', sesion, usuario, c.duplicar);
+router.post('/listings/:id/fotos', sesion, usuario, c.subirFoto);
+router.patch('/listings/:id/fotos/:fotoId', sesion, usuario, c.principal);
+router.delete('/listings/:id/fotos/:fotoId', sesion, usuario, c.eliminarFoto);
+router.get('/fotos/:id', sesionOpcional, c.foto);
+export default router;
