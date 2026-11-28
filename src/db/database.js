@@ -7,7 +7,10 @@ const options = {
   pool: { max: 3, min: 0, idle: 10000, acquire: 30000 },
 };
 const database = process.env.DATABASE_URL
-  ? new Sequelize(process.env.DATABASE_URL, options)
+  ? new Sequelize(process.env.DATABASE_URL, {
+      ...options,
+      dialectOptions: { ssl: { rejectUnauthorized: true } },
+    })
   : new Sequelize(process.env.DB_NAME, process.env.DB_USER, process.env.DB_PASS, {
       ...options,
       host: process.env.DB_HOST || 'localhost',

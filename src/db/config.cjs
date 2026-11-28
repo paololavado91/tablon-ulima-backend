@@ -10,6 +10,7 @@ const common = {
 const config = connection
   ? {
       ...common,
+      dialectOptions: { ssl: { rejectUnauthorized: true } },
       use_env_variable: process.env.DATABASE_URL_DIRECT ? 'DATABASE_URL_DIRECT' : 'DATABASE_URL',
     }
   : {
