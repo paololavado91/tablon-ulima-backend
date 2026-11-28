@@ -1,8 +1,10 @@
 import 'dotenv/config';
 import { Sequelize } from 'sequelize';
+import pg from 'pg';
 
 const options = {
   dialect: 'postgres',
+  dialectModule: pg,
   logging: false,
   pool: { max: 3, min: 0, idle: 10000, acquire: 30000 },
 };
