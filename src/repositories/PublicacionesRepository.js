@@ -4,7 +4,14 @@ import { Listing, Photo, Category, Course, User, Favorite, Offer } from '../db/m
 export const publicaciones = new RepositoryBase(Listing);
 export const fotos = new RepositoryBase(Photo);
 export const favoritos = new RepositoryBase(Favorite);
-export const atributosPublicos = ['id', 'nombres', 'apellidos', 'carrera', 'ciclo', 'createdAt'];
+export const atributosPublicos = [
+  'id',
+  'nombres',
+  'apellidos',
+  'carrera',
+  'ciclo',
+  'createdAt',
+];
 export const fotosSinContenido = [
   'id',
   'listingId',
@@ -38,7 +45,7 @@ export async function listarAvisos({
 }) {
   const where = propio
     ? { userId, ...(estado && { estado }) }
-    : { estado: 'Publicado', ...(userId && { userId }) };
+    : { estado: 'Publicado', retiradoEn: null, ...(userId && { userId }) };
   if (q)
     where[Op.or] = [
       { titulo: { [Op.iLike]: `%${q}%` } },
@@ -77,7 +84,11 @@ export async function listarAvisos({
           ];
   const { rows, count } = await Listing.findAndCountAll({
     where,
-    include: detalleAviso,
+    include: detalleAviso.map((i) =>
+      i.as === 'vendedor' && !propio
+        ? { ...i, where: { bloqueado: false }, required: true }
+        : i,
+    ),
     distinct: true,
     limit: limite,
     offset,
@@ -99,9 +110,27 @@ export function conteoAvisos(where) {
 }
 export async function estadisticasInicio() {
   const [activos, valores] = await Promise.all([
-    Listing.count({ where: { estado: 'Publicado' } }),
+    Listing.count({
+      where: { estado: 'Publicado', retiradoEn: null },
+      include: [
+        {
+          model: User,
+          as: 'vendedor',
+          where: { bloqueado: false },
+          attributes: [],
+        },
+      ],
+    }),
     Listing.findAll({
-      where: { estado: 'Publicado' },
+      where: { estado: 'Publicado', retiradoEn: null },
+      include: [
+        {
+          model: User,
+          as: 'vendedor',
+          where: { bloqueado: false },
+          attributes: [],
+        },
+      ],
       attributes: ['precio'],
       order: [['precio', 'ASC']],
     }),

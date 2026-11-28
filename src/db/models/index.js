@@ -22,7 +22,11 @@ export const User = model('user', {
   puntoEncuentro: DataTypes.STRING(100),
   rol: { ...required(DataTypes.STRING(20)), defaultValue: 'usuario' },
   bloqueado: { type: DataTypes.BOOLEAN, defaultValue: false, allowNull: false },
-  intentosFallidos: { type: DataTypes.INTEGER, defaultValue: 0, allowNull: false },
+  intentosFallidos: {
+    type: DataTypes.INTEGER,
+    defaultValue: 0,
+    allowNull: false,
+  },
   bloqueadoHasta: DataTypes.DATE,
   versionSesion: { type: DataTypes.INTEGER, defaultValue: 0, allowNull: false },
 });
@@ -40,7 +44,10 @@ export const Course = model('course', {
 });
 export const CatalogOption = model(
   'catalogOption',
-  { tipo: required(DataTypes.STRING(40)), valor: required(DataTypes.STRING(120)) },
+  {
+    tipo: required(DataTypes.STRING(40)),
+    valor: required(DataTypes.STRING(120)),
+  },
   { indexes: [{ unique: true, fields: ['tipo', 'valor'] }] },
 );
 export const Listing = model(
@@ -50,13 +57,23 @@ export const Listing = model(
     titulo: required(DataTypes.STRING(150)),
     descripcion: required(DataTypes.TEXT),
     categoryId: ref('categories'),
-    courseId: { type: DataTypes.INTEGER, references: { model: 'courses', key: 'id' } },
+    courseId: {
+      type: DataTypes.INTEGER,
+      references: { model: 'courses', key: 'id' },
+    },
     estadoProducto: required(DataTypes.STRING(40)),
     estado: { ...required(DataTypes.STRING(20)), defaultValue: 'Borrador' },
     precio: required(DataTypes.DECIMAL(10, 2)),
-    aceptaOfertas: { type: DataTypes.BOOLEAN, defaultValue: true, allowNull: false },
+    aceptaOfertas: {
+      type: DataTypes.BOOLEAN,
+      defaultValue: true,
+      allowNull: false,
+    },
     montoMinimo: DataTypes.DECIMAL(10, 2),
     publicadoEn: DataTypes.DATE,
+    vendidoEn: DataTypes.DATE,
+    retiradoEn: DataTypes.DATE,
+    motivoRetiro: DataTypes.STRING(500),
   },
   { paranoid: true },
 );
@@ -66,7 +83,11 @@ export const Photo = model('photo', {
   mime: required(DataTypes.STRING(30)),
   nombre: required(DataTypes.STRING(150)),
   orden: required(DataTypes.INTEGER),
-  esPrincipal: { type: DataTypes.BOOLEAN, defaultValue: false, allowNull: false },
+  esPrincipal: {
+    type: DataTypes.BOOLEAN,
+    defaultValue: false,
+    allowNull: false,
+  },
 });
 export const Favorite = model(
   'favorite',
@@ -80,12 +101,19 @@ export const Offer = model('offer', {
   monto: required(DataTypes.DECIMAL(10, 2)),
   estado: { ...required(DataTypes.STRING(30)), defaultValue: 'Enviada' },
   turno: { ...required(DataTypes.STRING(20)), defaultValue: 'vendedor' },
-  respondida: { type: DataTypes.BOOLEAN, defaultValue: false, allowNull: false },
+  respondida: {
+    type: DataTypes.BOOLEAN,
+    defaultValue: false,
+    allowNull: false,
+  },
   venceEn: required(DataTypes.DATE),
 });
 export const OfferEvent = model('offerEvent', {
   offerId: ref('offers'),
-  actorId: { type: DataTypes.INTEGER, references: { model: 'users', key: 'id' } },
+  actorId: {
+    type: DataTypes.INTEGER,
+    references: { model: 'users', key: 'id' },
+  },
   tipo: required(DataTypes.STRING(40)),
   monto: DataTypes.DECIMAL(10, 2),
   mensaje: DataTypes.STRING(500),
@@ -102,10 +130,21 @@ export const Agreement = model('agreement', {
   fecha: DataTypes.DATEONLY,
   hora: DataTypes.STRING(30),
   mensajePropuesta: DataTypes.STRING(500),
-  propuestoPorId: { type: DataTypes.INTEGER, references: { model: 'users', key: 'id' } },
+  propuestoPorId: {
+    type: DataTypes.INTEGER,
+    references: { model: 'users', key: 'id' },
+  },
   codigoEntrega: DataTypes.STRING(20),
-  confirmoComprador: { type: DataTypes.BOOLEAN, defaultValue: false, allowNull: false },
-  confirmoVendedor: { type: DataTypes.BOOLEAN, defaultValue: false, allowNull: false },
+  confirmoComprador: {
+    type: DataTypes.BOOLEAN,
+    defaultValue: false,
+    allowNull: false,
+  },
+  confirmoVendedor: {
+    type: DataTypes.BOOLEAN,
+    defaultValue: false,
+    allowNull: false,
+  },
   fechaEntrega: DataTypes.DATE,
   motivoCancelacion: DataTypes.STRING(100),
   comentarioCancelacion: DataTypes.STRING(500),
@@ -136,6 +175,23 @@ export const RatingQuality = model(
   { ratingId: ref('ratings'), qualityId: ref('qualities') },
   { indexes: [{ unique: true, fields: ['ratingId', 'qualityId'] }] },
 );
+const optionalRef = (table) => ({ ...ref(table), allowNull: true });
+export const Report = model('report', {
+  reportanteId: ref('users'),
+  listingId: optionalRef('listings'),
+  usuarioId: optionalRef('users'),
+  motivo: required(DataTypes.STRING(100)),
+  descripcion: required(DataTypes.STRING(1500)),
+  estado: { ...required(DataTypes.STRING(20)), defaultValue: 'Recibido' },
+});
+export const ModerationAction = model('moderationAction', {
+  actorId: ref('users'),
+  reportId: optionalRef('reports'),
+  listingId: optionalRef('listings'),
+  usuarioId: optionalRef('users'),
+  accion: required(DataTypes.STRING(30)),
+  motivo: required(DataTypes.STRING(500)),
+});
 
 User.hasMany(Listing, { foreignKey: 'userId' });
 Listing.belongsTo(User, { as: 'vendedor', foreignKey: 'userId' });
@@ -162,4 +218,9 @@ Rating.belongsTo(User, { as: 'receptor', foreignKey: 'receptorId' });
 Rating.belongsToMany(Quality, { through: RatingQuality });
 Quality.belongsToMany(Rating, { through: RatingQuality });
 User.hasMany(Recovery, { foreignKey: 'usuarioId' });
+Report.belongsTo(User, { as: 'reportante', foreignKey: 'reportanteId' });
+Report.belongsTo(User, { as: 'denunciado', foreignKey: 'usuarioId' });
+Report.belongsTo(Listing);
+Report.hasMany(ModerationAction);
+ModerationAction.belongsTo(User, { as: 'actor', foreignKey: 'actorId' });
 export { database };

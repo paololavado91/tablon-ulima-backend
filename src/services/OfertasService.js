@@ -13,7 +13,11 @@ import { publicaciones } from '../repositories/PublicacionesRepository.js';
 import { acuerdos, eventosAcuerdo } from '../repositories/AcuerdosRepository.js';
 import { transaccion } from '../repositories/RepositoryBase.js';
 import { exigir, entero, dinero, texto, dias } from '../utils/validacion.js';
-import { presentarAviso } from './PublicacionesService.js';
+import {
+  presentarAviso,
+  disponible,
+  participantesDisponibles,
+} from './PublicacionesService.js';
 
 export const esParte = (row, id) => row.compradorId === id || row.vendedorId === id;
 export const rolParte = (row, id) => (row.compradorId === id ? 'comprador' : 'vendedor');
@@ -50,7 +54,8 @@ function validarMonto(aviso, valor) {
   );
   return monto;
 }
-const mensaje = (valor) => (valor == null || valor === '' ? '' : texto(valor, 'mensaje', 1, 500));
+const mensaje = (valor) =>
+  valor == null || valor === '' ? '' : texto(valor, 'mensaje', 1, 500);
 export async function listar(usuario, query) {
   exigir(
     !query.tipo || ['recibidas', 'enviadas'].includes(query.tipo),
@@ -77,11 +82,17 @@ export async function detalle(id, usuario) {
 export async function crear(listingId, body, usuario) {
   await transaccion((t) => vencerOfertas(t));
   const nueva = await transaccion(async (t) => {
+    const referencia = await publicaciones.buscarPorId(entero(listingId), {
+      transaction: t,
+    });
+    exigir(referencia, 'Aviso no encontrado.', 404);
+    await participantesDisponibles([referencia.userId, usuario.id], t);
     const aviso = await publicaciones.buscarPorId(entero(listingId), {
       transaction: t,
       lock: t.LOCK.UPDATE,
     });
     exigir(aviso, 'Aviso no encontrado.', 404);
+    await disponible(aviso, usuario, t);
     exigir(aviso.estado === 'Publicado', 'El aviso ya no está disponible.', 409);
     exigir(aviso.userId !== usuario.id, 'No puedes ofertar sobre tu propio aviso.', 403);
     exigir(
@@ -124,13 +135,18 @@ export async function responder(id, body, usuario) {
   exigir(referencia, 'Oferta no encontrada.', 404);
   exigir(esParte(referencia, usuario.id), 'No participas en esta oferta.', 403);
   const resultado = await transaccion(async (t) => {
-    // Siempre bloqueamos primero el aviso: dos compradores no pueden reservarlo a la vez.
+    await participantesDisponibles([referencia.compradorId, referencia.vendedorId], t);
+    // El bloqueo del aviso impide que dos compradores lo reserven a la vez.
     const aviso = await publicaciones.buscarPorId(referencia.listingId, {
       transaction: t,
       lock: t.LOCK.UPDATE,
     });
-    const row = await ofertas.buscarPorId(referencia.id, { transaction: t, lock: t.LOCK.UPDATE });
+    const row = await ofertas.buscarPorId(referencia.id, {
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
     exigir(aviso && aviso.estado === 'Publicado', 'Este aviso ya no está disponible.', 409);
+    await disponible(aviso, usuario, t);
     exigir(
       activas.includes(row.estado) && row.venceEn > new Date(),
       'La oferta ya fue respondida o venció.',
@@ -145,7 +161,12 @@ export async function responder(id, body, usuario) {
       );
       await ofertas.actualizar(row, { estado: 'Retirada' }, { transaction: t });
       await eventosOferta.crear(
-        { offerId: row.id, actorId: usuario.id, tipo: 'Retirada', monto: row.monto },
+        {
+          offerId: row.id,
+          actorId: usuario.id,
+          tipo: 'Retirada',
+          monto: row.monto,
+        },
         { transaction: t },
       );
       return {};

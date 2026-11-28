@@ -9,7 +9,12 @@ import { publicaciones } from '../repositories/PublicacionesRepository.js';
 import { transaccion } from '../repositories/RepositoryBase.js';
 import { exigir, entero, texto, fechaLima } from '../utils/validacion.js';
 import { esParte } from './OfertasService.js';
-import { presentarAviso, validarOpcion } from './PublicacionesService.js';
+import {
+  presentarAviso,
+  validarOpcion,
+  disponible,
+  participantesDisponibles,
+} from './PublicacionesService.js';
 
 export function presentarAcuerdo(row, usuario) {
   const a = row.toJSON();
@@ -32,7 +37,9 @@ export async function listar(usuario, query) {
       ['Pendiente', 'Propuesta', 'Acordado', 'Entregado', 'Cancelado'].includes(query.estado),
     'Estado no válido.',
   );
-  return (await listarAcuerdos(usuario.id, query.estado)).map((a) => presentarAcuerdo(a, usuario));
+  return (await listarAcuerdos(usuario.id, query.estado)).map((a) =>
+    presentarAcuerdo(a, usuario),
+  );
 }
 export async function detalle(id, usuario) {
   const a = await buscarAcuerdo(entero(id));
@@ -49,11 +56,15 @@ export async function actualizar(id, body, usuario) {
   exigir(referencia, 'Acuerdo no encontrado.', 404);
   exigir(esParte(referencia, usuario.id), 'No participas en este acuerdo.', 403);
   await transaccion(async (t) => {
+    await participantesDisponibles([referencia.compradorId, referencia.vendedorId], t);
     const aviso = await publicaciones.buscarPorId(referencia.listingId, {
       transaction: t,
       lock: t.LOCK.UPDATE,
     });
-    const a = await acuerdos.buscarPorId(referencia.id, { transaction: t, lock: t.LOCK.UPDATE });
+    const a = await acuerdos.buscarPorId(referencia.id, {
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
     const evento = (tipo, descripcion) =>
       eventosAcuerdo.crear(
         { agreementId: a.id, actorId: usuario.id, tipo, descripcion },
@@ -61,13 +72,22 @@ export async function actualizar(id, body, usuario) {
       );
     if (body.accion === 'confirmar' && a.estado === 'Entregado') return;
     if (body.accion === 'cancelar' && a.estado === 'Cancelado') return;
-    exigir(!['Entregado', 'Cancelado'].includes(a.estado), 'Este acuerdo ya está cerrado.', 409);
+    exigir(
+      !['Entregado', 'Cancelado'].includes(a.estado),
+      'Este acuerdo ya está cerrado.',
+      409,
+    );
+    await disponible(aviso, usuario, t);
     if (body.accion === 'cancelar') {
       const motivo = await validarOpcion('motivosCancelacion', body.motivo, t);
       const comentario = body.comentario ? texto(body.comentario, 'comentario', 1, 500) : '';
       await acuerdos.actualizar(
         a,
-        { estado: 'Cancelado', motivoCancelacion: motivo, comentarioCancelacion: comentario },
+        {
+          estado: 'Cancelado',
+          motivoCancelacion: motivo,
+          comentarioCancelacion: comentario,
+        },
         { transaction: t },
       );
       await publicaciones.actualizar(aviso, { estado: 'Publicado' }, { transaction: t });
@@ -84,7 +104,10 @@ export async function actualizar(id, body, usuario) {
       const cerrada = comprador && vendedor;
       await acuerdos.actualizar(
         a,
-        { [campo]: true, ...(cerrada && { estado: 'Entregado', fechaEntrega: new Date() }) },
+        {
+          [campo]: true,
+          ...(cerrada && { estado: 'Entregado', fechaEntrega: new Date() }),
+        },
         { transaction: t },
       );
       await evento(
@@ -92,7 +115,11 @@ export async function actualizar(id, body, usuario) {
         `El ${campo === 'confirmoComprador' ? 'comprador' : 'vendedor'} confirmó la entrega.`,
       );
       if (cerrada) {
-        await publicaciones.actualizar(aviso, { estado: 'Vendido' }, { transaction: t });
+        await publicaciones.actualizar(
+          aviso,
+          { estado: 'Vendido', vendidoEn: new Date() },
+          { transaction: t },
+        );
         await evento('Acuerdo cerrado', 'Ambas partes confirmaron la entrega.');
       }
       return;
@@ -111,7 +138,10 @@ export async function actualizar(id, body, usuario) {
       exigir(a.fecha >= fechaLima(), 'La propuesta tiene una fecha pasada. Propón otra.', 409);
       await acuerdos.actualizar(
         a,
-        { estado: 'Acordado', codigoEntrega: randomBytes(3).toString('hex').toUpperCase() },
+        {
+          estado: 'Acordado',
+          codigoEntrega: randomBytes(3).toString('hex').toUpperCase(),
+        },
         { transaction: t },
       );
       await evento('Encuentro acordado', `${a.lugar} · ${a.fecha} · ${a.hora}`);

@@ -10,6 +10,7 @@ import {
   estadisticasInicio,
 } from '../repositories/PublicacionesRepository.js';
 import { categorias, cursos, opciones } from '../repositories/CatalogosRepository.js';
+import { usuarios, bloquearCuentas } from '../repositories/UsuariosRepository.js';
 import {
   ofertas,
   activas,
@@ -17,7 +18,15 @@ import {
   vencerOfertas,
 } from '../repositories/OfertasRepository.js';
 import { transaccion } from '../repositories/RepositoryBase.js';
-import { exigir, texto, entero, dinero, paginacion, pagina, publico } from '../utils/validacion.js';
+import {
+  exigir,
+  texto,
+  entero,
+  dinero,
+  paginacion,
+  pagina,
+  publico,
+} from '../utils/validacion.js';
 
 export const presentarFoto = (f) => ({
   id: f.id,
@@ -51,6 +60,21 @@ export async function validarOpcion(tipo, valor, transaction, campo = tipo) {
     campo,
   );
   return valor;
+}
+export async function disponible(aviso, usuario, transaction) {
+  exigir(!aviso.retiradoEn, 'Este aviso fue retirado por moderación.', 409);
+  for (const id of new Set([aviso.userId, usuario.id])) {
+    const persona = await usuarios.buscarPorId(id, { transaction });
+    exigir(persona && !persona.bloqueado, 'Una de las cuentas ya no está disponible.', 403);
+  }
+}
+export async function participantesDisponibles(ids, transaction) {
+  const personas = await bloquearCuentas(ids, transaction);
+  exigir(
+    personas.length === new Set(ids).size && personas.every((p) => !p.bloqueado),
+    'Una de las cuentas ya no está disponible.',
+    403,
+  );
 }
 async function validarDatos(body) {
   const datos = {
@@ -144,7 +168,11 @@ export async function detalle(id, usuario) {
   const row = await buscarAviso(entero(id));
   exigir(row, 'Aviso no encontrado.', 404);
   exigir(
-    ['Publicado', 'Reservado', 'Vendido'].includes(row.estado) || row.userId === usuario?.id,
+    usuario?.rol === 'admin' ||
+      row.userId === usuario?.id ||
+      (!row.retiradoEn &&
+        !(await usuarios.buscarPorId(row.userId))?.bloqueado &&
+        ['Publicado', 'Reservado', 'Vendido'].includes(row.estado)),
     'Aviso no encontrado.',
     404,
   );
@@ -169,7 +197,11 @@ export async function crear(body, usuario) {
     'Guarda el borrador y agrega al menos una fotografía antes de publicarlo.',
     409,
   );
-  const row = await publicaciones.crear({ ...datos, userId: usuario.id, estado: 'Borrador' });
+  const row = await publicaciones.crear({
+    ...datos,
+    userId: usuario.id,
+    estado: 'Borrador',
+  });
   return detalle(row.id, usuario);
 }
 export async function editar(id, body, usuario) {
@@ -182,6 +214,7 @@ export async function editar(id, body, usuario) {
     });
     exigir(row, 'Aviso no encontrado.', 404);
     exigir(row.userId === usuario.id, 'Solo puedes editar tus avisos.', 403);
+    await disponible(row, usuario, t);
     exigir(
       !['Reservado', 'Vendido'].includes(row.estado),
       'Este aviso ya tiene un acuerdo o está vendido.',
@@ -205,6 +238,7 @@ export async function cambiarEstado(id, body, usuario) {
     });
     exigir(row, 'Aviso no encontrado.', 404);
     exigir(row.userId === usuario.id, 'Solo puedes cambiar tus avisos.', 403);
+    await disponible(row, usuario, t);
     const transiciones = {
       Borrador: ['Publicado'],
       Publicado: ['Pausado', 'Vendido'],
@@ -235,6 +269,7 @@ export async function cambiarEstado(id, body, usuario) {
       row,
       {
         estado: body.estado,
+        ...(body.estado === 'Vendido' && { vendidoEn: new Date() }),
         ...(body.estado === 'Publicado' && !row.publicadoEn && { publicadoEn: new Date() }),
       },
       { transaction: t },
@@ -276,6 +311,7 @@ export async function duplicar(id, usuario) {
   const row = await buscarAviso(entero(id));
   exigir(row, 'Aviso no encontrado.', 404);
   exigir(row.userId === usuario.id, 'Solo puedes duplicar tus avisos.', 403);
+  await disponible(row, usuario);
   const copia = await transaccion(async (t) => {
     const nuevo = await publicaciones.crear(
       {
@@ -292,7 +328,10 @@ export async function duplicar(id, usuario) {
       },
       { transaction: t },
     );
-    for (const original of await fotos.listar({ where: { listingId: row.id }, transaction: t })) {
+    for (const original of await fotos.listar({
+      where: { listingId: row.id },
+      transaction: t,
+    })) {
       await fotos.crear(
         {
           listingId: nuevo.id,
@@ -354,12 +393,16 @@ export async function subirFoto(id, body, usuario) {
     });
     exigir(row, 'Aviso no encontrado.', 404);
     exigir(row.userId === usuario.id, 'Solo puedes subir fotos a tus avisos.', 403);
+    await disponible(row, usuario, t);
     exigir(
       !['Reservado', 'Vendido'].includes(row.estado),
       'No se pueden cambiar las fotos de este aviso.',
       409,
     );
-    const actuales = await fotos.listar({ where: { listingId: row.id }, transaction: t });
+    const actuales = await fotos.listar({
+      where: { listingId: row.id },
+      transaction: t,
+    });
     exigir(actuales.length < 6, 'Máximo seis fotos por aviso.', 409);
     const foto = await fotos.crear(
       {
@@ -383,6 +426,7 @@ export async function modificarFoto(id, photoId, usuario, quitar = false) {
     });
     exigir(aviso, 'Aviso no encontrado.', 404);
     exigir(aviso.userId === usuario.id, 'Solo puedes cambiar las fotos de tus avisos.', 403);
+    await disponible(aviso, usuario, t);
     exigir(
       !['Reservado', 'Vendido'].includes(aviso.estado),
       'No se pueden cambiar las fotos de este aviso.',
@@ -399,7 +443,8 @@ export async function modificarFoto(id, photoId, usuario, quitar = false) {
       await fotos.eliminar(foto, { transaction: t });
       if (foto.esPrincipal) {
         const siguiente = lista.find((p) => p.id !== foto.id);
-        if (siguiente) await fotos.actualizar(siguiente, { esPrincipal: true }, { transaction: t });
+        if (siguiente)
+          await fotos.actualizar(siguiente, { esPrincipal: true }, { transaction: t });
       }
     } else
       for (const p of lista)
@@ -410,10 +455,14 @@ export async function obtenerFoto(id, usuario) {
   const foto = await fotos.buscarPorId(entero(id));
   exigir(foto, 'Foto no encontrada.', 404);
   const aviso = await publicaciones.buscarPorId(foto.listingId);
+  const vendedor = aviso && (await usuarios.buscarPorId(aviso.userId));
   exigir(
     aviso &&
-      (['Publicado', 'Reservado', 'Vendido'].includes(aviso.estado) ||
-        aviso.userId === usuario?.id),
+      (usuario?.rol === 'admin' ||
+        aviso.userId === usuario?.id ||
+        (!aviso.retiradoEn &&
+          !vendedor?.bloqueado &&
+          ['Publicado', 'Reservado', 'Vendido'].includes(aviso.estado))),
     'Foto no encontrada.',
     404,
   );
@@ -434,6 +483,7 @@ export async function guardarFavorito(id, usuario, quitar = false) {
     if (quitar) {
       if (actual) await favoritos.eliminar(actual, { transaction: t });
     } else {
+      await disponible(row, usuario, t);
       exigir(row.estado === 'Publicado', 'Solo puedes guardar avisos publicados.', 409);
       if (!actual)
         await favoritos.crear({ userId: usuario.id, listingId: row.id }, { transaction: t });

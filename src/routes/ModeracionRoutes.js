@@ -1,0 +1,17 @@
+import { Router } from 'express';
+import * as c from '../controllers/ModeracionController.js';
+import { sesion, usuario, administrador } from '../middlewares/auth.js';
+const router = Router();
+router.get('/reportes/opciones', sesion, c.opciones);
+router.post('/reportes', sesion, usuario, c.crear);
+router.get('/reportes/mios', sesion, usuario, c.propios);
+router.use('/admin', sesion, administrador);
+router.get('/admin/reportes', c.listar);
+router.get('/admin/reportes/:id', c.detalle);
+router.patch('/admin/reportes/:id', c.resolver);
+router.get('/admin/usuarios', c.usuarios);
+router.get('/admin/usuarios/:id', c.usuario);
+router.patch('/admin/usuarios/:id', c.moderarUsuario);
+router.patch('/admin/listings/:id/retiro', c.retirar);
+router.get('/admin/metricas', c.metricas);
+export default router;

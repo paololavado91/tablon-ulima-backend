@@ -18,6 +18,14 @@ export async function sesionOpcional(req, res, next) {
   next();
 }
 export function usuario(req, res, next) {
-  exigir(req.usuario?.rol === 'usuario', 'Esta función corresponde a una cuenta de usuario.', 403);
+  exigir(
+    req.usuario?.rol === 'usuario',
+    'Esta función corresponde a una cuenta de usuario.',
+    403,
+  );
+  next();
+}
+export function administrador(req, res, next) {
+  exigir(req.usuario?.rol === 'admin', 'Esta función corresponde al administrador.', 403);
   next();
 }
